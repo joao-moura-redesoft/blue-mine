@@ -71,3 +71,15 @@ describe('dias na fase e config', () => {
     ]);
   });
 });
+
+describe('divergenciaRedmine', () => {
+  it('avisa só quando o status contradiz a fase', () => {
+    expect(calc.divergenciaRedmine('sandbox', 'Pendente Análise')).toMatch(/sandbox/);
+    expect(calc.divergenciaRedmine('acesso', 'Pendente Análise')).toBeNull();
+    expect(calc.divergenciaRedmine('producao', 'Em andamento')).toMatch(/produção/);
+    expect(calc.divergenciaRedmine('producao', 'Concluída')).toBeNull();
+    expect(calc.divergenciaRedmine('sandbox', 'Fechada')).toMatch(/fechado/);
+    expect(calc.divergenciaRedmine('sandbox', 'Em andamento')).toBeNull();
+    expect(calc.divergenciaRedmine('sandbox', null)).toBeNull();
+  });
+});

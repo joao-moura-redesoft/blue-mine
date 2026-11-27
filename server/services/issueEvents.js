@@ -49,6 +49,13 @@ function hasListeners(key) {
   return (listeners.get(key)?.size ?? 0) > 0;
 }
 
+/** Avisa TODAS as janelas abertas, de qualquer conta (eventos que não são de uma conta, ex.: arquivo local mudou). */
+function broadcast(payload) {
+  let n = 0;
+  for (const key of [...listeners.keys()]) n += emit(key, payload);
+  return n;
+}
+
 const makeKey = (url, userId) => `${url}|${userId}`;
 
-module.exports = { subscribe, emit, hasListeners, makeKey, _listeners: listeners };
+module.exports = { subscribe, emit, broadcast, hasListeners, makeKey, _listeners: listeners };

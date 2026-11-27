@@ -98,6 +98,29 @@ function estouraLimite(itens, limite, { id, fase, bola_com: bola }) {
   return contarAtivasComigo(outras) + 1 > limite;
 }
 
+// Aviso (não sincroniza): o status do Redmine contradiz a fase? Heurística por
+// nome do status, para não depender de IDs: "início" (nova/pendente análise),
+// "fechado" (concluída/fechada/rejeitada/resolvida) e o resto é "andamento".
+const norm = (s) =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+
+function divergenciaRedmine(fase, statusNome) {
+  if (!statusNome || !FASES.includes(fase)) return null;
+  const n = norm(statusNome);
+  const fechado = /(conclu|fechad|resolvid|rejeitad|finaliz|cancelad|entregue)/.test(n);
+  const inicio = /(^nov[ao]( |$)|pendente analise|aguardando analise|backlog)/.test(n);
+  if (fase === 'producao') return fechado ? null : 'Redmine ainda aberto, fase = produção';
+  if (fase === 'estacionada') return null;
+  if (fechado) return 'Redmine fechado, fase ainda não é produção';
+  if (inicio && !['fila', 'analise', 'acesso'].includes(fase)) {
+    return `Redmine "${statusNome}" e fase ${fase}`;
+  }
+  return null;
+}
+
 function sanitizeConfig(cfg) {
   const c = cfg && typeof cfg === 'object' ? cfg : {};
   const limite = Number(c.limiteAtivas);
@@ -131,5 +154,6 @@ module.exports = {
   nivelDiasNaFase,
   contarAtivasComigo,
   estouraLimite,
+  divergenciaRedmine,
   sanitizeConfig,
 };
