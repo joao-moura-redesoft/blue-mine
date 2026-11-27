@@ -27,4 +27,15 @@ function saveConfig(userId, cfg) {
   return getConfig(userId);
 }
 
-module.exports = { getConfig, saveConfig };
+// Último usuário que abriu a tela: usado quando o Redmine não responde.
+function lastUser() {
+  return store.__last ?? null;
+}
+
+function rememberUser(userId) {
+  if (store.__last === userId) return;
+  store.__last = userId;
+  writeJsonSecure(FILE, store);
+}
+
+module.exports = { getConfig, saveConfig, lastUser, rememberUser };

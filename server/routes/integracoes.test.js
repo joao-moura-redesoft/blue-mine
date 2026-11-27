@@ -141,7 +141,13 @@ describe('integracoes ponta a ponta', () => {
   });
 
   it('diário e criação', async () => {
-    const d = await send('POST', '/integracoes/zedelivery-97477/diario', { texto: 'Cobrei' });
+    const sem = await send('POST', '/integracoes/zedelivery-97477/diario', { texto: 'x' });
+    expect(sem.status).toBe(400);
+    const { body: atual } = await send('GET', '/integracoes/zedelivery-97477');
+    const d = await send('POST', '/integracoes/zedelivery-97477/diario', {
+      texto: 'Cobrei',
+      baseMtime: atual.mtime,
+    });
     expect(d.status).toBe(200);
     expect(d.body.diario[0].texto).toBe('Cobrei');
     const c = await send('POST', '/integracoes', {
@@ -186,6 +192,30 @@ describe('integracoes ponta a ponta', () => {
     expect(ze.divergencia).toBeNull();
     expect(ze.fase).toBe('sandbox');
     redmineUp = true;
+  });
+
+  it('Redmine fora do ar (inclusive /users/current): ainda lista e grava', async () => {
+    const { body: antes } = await send('GET', '/integracoes/zedelivery-97477');
+    const saved = redmine;
+    await new Promise((r) => saved.close(r));
+    try {
+      // userId vence o cache de 5 min? O cache existe; força falha com outra chave.
+      const r = await fetch(base + '/integracoes', {
+        headers: { ...H, 'x-redmine-key': 'outra-chave' },
+      });
+      expect(r.status).toBe(200);
+      const p = await fetch(base + '/integracoes/zedelivery-97477', {
+        method: 'PATCH',
+        headers: { ...H, 'x-redmine-key': 'outra-chave' },
+        body: JSON.stringify({ fields: { aguardando: 'offline' }, baseMtime: antes.mtime }),
+      });
+      expect(p.status).toBe(200);
+    } finally {
+      redmine = http.createServer(saved.listeners('request')[0]);
+      await new Promise((r) =>
+        redmine.listen(Number(new URL(H['x-redmine-url']).port), '127.0.0.1', r),
+      );
+    }
   });
 
   it('config: valida e persiste', async () => {

@@ -88,20 +88,23 @@ function Formulario({
   })();
 
   const num = (s: string) => (s === '' ? null : Number(s));
+  // Só o que mudou: salvar não pode acrescentar chaves vazias a arquivos que não as
+  // tinham nem achatar um campo multilinha que ninguém editou.
   const salvar = () => {
-    const fields: CamposIntegracao = {
-      fase: (fase || undefined) as Fase | undefined,
-      bola_com: (bola || undefined) as Bola | undefined,
-      aguardando,
-      cobrar_em: cobrarEm,
-      proximo_passo: proximo,
-      sessao_claude: sessao,
-      prioridade: {
-        demanda: num(prio.demanda),
-        abertura_api: num(prio.abertura_api),
-        esforco: num(prio.esforco),
-      },
-    };
+    const fields: CamposIntegracao = {};
+    const txt = (v: string | null | undefined) => v ?? '';
+    if (fase && fase !== item.fase) fields.fase = fase;
+    if (bola && bola !== item.bola_com) fields.bola_com = bola;
+    if (aguardando !== txt(item.aguardando)) fields.aguardando = aguardando;
+    if (cobrarEm !== txt(item.cobrar_em)) fields.cobrar_em = cobrarEm;
+    if (proximo !== txt(item.proximo_passo)) fields.proximo_passo = proximo;
+    if (sessao !== txt(item.sessao_claude)) fields.sessao_claude = sessao;
+    const prioridade: Record<string, number | null> = {};
+    for (const k of ['demanda', 'abertura_api', 'esforco'] as const) {
+      if (prio[k] !== String(item.prioridade?.[k] ?? '')) prioridade[k] = num(prio[k]);
+    }
+    if (Object.keys(prioridade).length) fields.prioridade = prioridade;
+    if (!Object.keys(fields).length) return;
     upd.mutate({ item, fields });
   };
 

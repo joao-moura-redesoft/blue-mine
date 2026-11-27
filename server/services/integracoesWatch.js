@@ -11,6 +11,16 @@ let watcher = null;
 let watched = null;
 let timer = null;
 
+// Só ESTADO.md importa (builds e npm dentro das pastas não devem recarregar a tela).
+// O Windows às vezes reporta só o nome da pasta, sem o do arquivo: sem separador e
+// sem ponto também conta. O .tmp da nossa gravação atômica é ignorado.
+function relevante(filename) {
+  const f = String(filename || '');
+  if (!f) return true;
+  if (path.basename(f).toLowerCase() === 'estado.md') return true;
+  return path.basename(f) === f && !f.includes('.');
+}
+
 function notify() {
   clearTimeout(timer);
   timer = setTimeout(() => {
@@ -41,12 +51,7 @@ function ensureWatching(raiz) {
     watcher = fs.watch(dir, { recursive: true, persistent: false }, (_ev, filename) => {
       // O Windows às vezes reporta só o nome da pasta, não o do arquivo: qualquer
       // evento serve, menos o .tmp da nossa gravação atômica (o rename gera outro).
-      if (
-        !String(filename || '')
-          .toLowerCase()
-          .endsWith('.tmp')
-      )
-        notify();
+      if (relevante(filename)) notify();
     });
     watcher.on('error', stop);
     watched = dir;

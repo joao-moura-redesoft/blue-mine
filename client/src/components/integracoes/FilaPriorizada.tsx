@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import {
   mensagemErro,
+  useGravando,
   useUpdateIntegracao,
   type Integracao,
   type IntegracoesConfig,
@@ -18,11 +19,12 @@ const CAMPOS: { key: keyof Prioridade; label: string; dica: string }[] = [
 
 function Nota({ item, campo }: { item: Integracao; campo: keyof Prioridade }) {
   const upd = useUpdateIntegracao();
+  const gravando = useGravando();
   const atual = item.prioridade?.[campo] ?? '';
   return (
     <select
       value={atual}
-      disabled={upd.isPending}
+      disabled={gravando}
       onChange={(e) =>
         upd.mutate({
           item,

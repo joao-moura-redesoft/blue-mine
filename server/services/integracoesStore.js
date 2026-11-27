@@ -294,9 +294,17 @@ function sleepSync(ms) {
 
 // tmp + rename. No Windows o rename falha (EPERM/EBUSY) se um editor ou o
 // antivírus estiver com o arquivo aberto naquele instante: tenta de novo.
-function gravarAtomico(file, content) {
+// `esperado` (mtime lido): conferido de novo logo antes do rename, o que estreita a
+// janela em que uma escrita de outra sessão seria sobrescrita sem aviso.
+function gravarAtomico(file, content, esperado) {
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, content, 'utf8');
+  if (esperado != null && fs.existsSync(file) && statMtime(file) !== esperado) {
+    fs.unlinkSync(tmp);
+    throw conflito(
+      lerIntegracao(path.dirname(path.dirname(file)), path.basename(path.dirname(file))),
+    );
+  }
   let ultimo;
   for (let i = 0; i < 6; i++) {
     try {
@@ -405,7 +413,7 @@ function atualizarCampos(raiz, id, { fields, baseMtime } = {}, { hoje = calc.tod
   }
   const { erros } = validate(novo, id);
   if (erros.length) throw badRequest(erros.join('; '));
-  gravarAtomico(file, montarArquivo(parts, novo, body, eol));
+  gravarAtomico(file, montarArquivo(parts, novo, body, eol), mtime);
   return lerIntegracao(raiz, id);
 }
 
@@ -433,7 +441,9 @@ function adicionarDiario(
   const eol = detectEol(text);
   const body = insertDiario(parts.body, entradaDiario(dia, t), eol);
   // O front-matter é reaproveitado como veio (sem reserializar): só o corpo muda.
-  gravarAtomico(file, parts.prefix + body);
+  // Sem newline depois do `---` final, o título do Diário colaria nele.
+  const prefix = parts.prefix.endsWith('\n') ? parts.prefix : parts.prefix + eol;
+  gravarAtomico(file, prefix + body, mtime);
   return lerIntegracao(raiz, id);
 }
 

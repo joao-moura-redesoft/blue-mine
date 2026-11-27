@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, useIsMutating } from '@tanstack/react-query';
 import { createAuthedClient } from './client';
 import { getStoredAuth } from './redmine';
 import { asApiError } from '../utils/httpError';
@@ -253,11 +253,39 @@ export function useIntegracoes() {
   });
 }
 
+const WRITE_KEY = ['integracao-write'] as const;
+
+/** Há alguma gravação em andamento? As telas com várias células seguram a próxima até acabar. */
+export function useGravando(): boolean {
+  return useIsMutating({ mutationKey: WRITE_KEY }) > 0;
+}
+
 function useAposGravar() {
   const qc = useQueryClient();
   return {
-    ok: () => {
+    ok: (updated?: Integracao) => {
       setIntegracaoNotice(null);
+      // O mtime novo entra no cache já: a próxima edição (ex.: outra célula da mesma
+      // linha) manda o baseMtime certo em vez de tomar 409 da própria tela.
+      if (updated) {
+        qc.setQueryData<IntegracoesData>(KEY, (old) =>
+          old
+            ? {
+                ...old,
+                itens: old.itens.map((i) =>
+                  i.id === updated.id
+                    ? {
+                        ...updated,
+                        redmineStatus: i.redmineStatus,
+                        redmineAssunto: i.redmineAssunto,
+                        divergencia: i.divergencia,
+                      }
+                    : i,
+                ),
+              }
+            : old,
+        );
+      }
       return qc.invalidateQueries({ queryKey: KEY });
     },
     erro: (err: unknown) => {
@@ -271,6 +299,7 @@ function useAposGravar() {
 export function useUpdateIntegracao() {
   const after = useAposGravar();
   return useMutation({
+    mutationKey: WRITE_KEY,
     mutationFn: (v: { item: Pick<Integracao, 'id' | 'mtime'>; fields: CamposIntegracao }) =>
       patchIntegracao(v.item.id, v.fields, v.item.mtime),
     onSuccess: after.ok,
@@ -281,6 +310,7 @@ export function useUpdateIntegracao() {
 export function useAddDiario() {
   const after = useAposGravar();
   return useMutation({
+    mutationKey: WRITE_KEY,
     mutationFn: (v: { item: Pick<Integracao, 'id' | 'mtime'>; texto: string }) =>
       postDiario(v.item.id, v.texto, v.item.mtime),
     onSuccess: after.ok,
@@ -292,6 +322,7 @@ export function useAddDiario() {
 export function useCobranca() {
   const after = useAposGravar();
   return useMutation({
+    mutationKey: WRITE_KEY,
     mutationFn: async (v: {
       item: Pick<Integracao, 'id' | 'mtime'>;
       fields: CamposIntegracao;

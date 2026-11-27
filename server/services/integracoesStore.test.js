@@ -127,6 +127,18 @@ describe('gravação', () => {
     expect(le()).not.toContain('perdido?');
   });
 
+  it('escrita de outra sessão entre a leitura e o rename vira 409', () => {
+    const { mtime } = store.lerIntegracao(raiz, ID);
+    fs.writeFileSync(arquivo(), ESTADO + 'x');
+    const novo = new Date(mtime + 9000);
+    fs.utimesSync(arquivo(), novo, novo);
+    expect(() => store.gravarAtomico(arquivo(), 'sobrescrita', mtime)).toThrow(
+      /mudou em outra sessão/,
+    );
+    expect(le()).toBe(ESTADO + 'x');
+    expect(fs.existsSync(`${arquivo()}.tmp`)).toBe(false);
+  });
+
   it('com baseMtime correto grava', () => {
     const { mtime } = store.lerIntegracao(raiz, ID);
     const r = store.atualizarCampos(raiz, ID, { fields: { aguardando: 'ok' }, baseMtime: mtime });
@@ -157,6 +169,24 @@ describe('diário', () => {
     const txt = le('crlf-1');
     expect(txt.endsWith(`## Diário\r\n- ${HOJE} · a b\r\n`)).toBe(true);
     expect(txt).not.toMatch(/[^\r]\n/);
+  });
+
+  it('arquivo só com front-matter e sem newline final não é corrompido', () => {
+    const linhas = [
+      '---',
+      'id: curto-1',
+      'plataforma: X',
+      'tipo: food',
+      'fase: fila',
+      'entrou_na_fase_em: 2026-11-01',
+      'bola_com: eu',
+      '---',
+    ];
+    escreve('curto-1', linhas.join('\n')); // sem newline depois do último ---
+    store.adicionarDiario(raiz, 'curto-1', { texto: 'oi' }, { hoje: HOJE });
+    const i = store.lerIntegracao(raiz, 'curto-1');
+    expect(i.erro).toBeNull();
+    expect(i.diario[0].texto).toBe('oi');
   });
 
   it('exige texto e data válida', () => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   MATRIZ_CHAVES,
   mensagemErro,
+  useGravando,
   useUpdateIntegracao,
   type Integracao,
 } from '../../api/integracoes';
@@ -17,13 +18,14 @@ const TITULO: Record<string, string> = {
 
 function Celula({ item, chave }: { item: Integracao; chave: string }) {
   const upd = useUpdateIntegracao();
+  const gravando = useGravando();
   const valor = item.matriz?.[chave] ?? '';
   const [editando, setEditando] = useState(false);
   const [rascunho, setRascunho] = useState(valor);
 
   const salvar = () => {
     setEditando(false);
-    if (rascunho.trim() === String(valor)) return;
+    if (rascunho.trim() === String(valor) || gravando) return;
     upd.mutate({ item, fields: { matriz: { [chave]: rascunho.trim() } } });
   };
 
