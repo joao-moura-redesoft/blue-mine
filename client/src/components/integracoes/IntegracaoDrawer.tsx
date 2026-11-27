@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { X, ExternalLink, Terminal, FolderOpen, Check, AlertTriangle } from 'lucide-react';
+import {
+  X,
+  ExternalLink,
+  MonitorPlay,
+  Terminal,
+  FolderOpen,
+  Check,
+  AlertTriangle,
+} from 'lucide-react';
 import {
   BOLA_LABEL,
   FASES,
@@ -132,6 +140,8 @@ function Formulario({
     }
   };
   const comandoSessao = `cd "${pasta}"; claude`;
+  // claude://code/new?folder=<pasta>&q=<prompt>, valores codificados (limite ~14 mil caracteres).
+  const linkDesktop = `claude://code/new?folder=${encodeURIComponent(pasta)}&q=${encodeURIComponent(promptInicial)}`;
   const promptInicial = `Retome a integração ${item.plataforma}: leia ESTADO.md, diga em que pé está (fase, bola, o que falta cobrar) e continue do próximo passo. Antes de terminar, atualize o ESTADO.md (fase, bola_com, cobrar_em, próximo passo e uma linha no Diário).`;
 
   return (
@@ -170,12 +180,21 @@ function Formulario({
             {item.redmineStatus ? ` · ${item.redmineStatus}` : ''}
           </button>
         )}
+        {/* Deep link do Claude Desktop: abre a aba Code na pasta, com o prompt preenchido.
+            Não executa nada; o Desktop pede para confirmar a pasta. */}
+        <a
+          className={btnPrimary}
+          href={linkDesktop}
+          title="Abre uma nova sessão no Claude Desktop, nesta pasta"
+        >
+          <MonitorPlay size={12} /> Abrir no Claude Desktop
+        </a>
         <button
           className={btnGhost}
           onClick={() => copia('sessao', `${comandoSessao}\n\n${promptInicial}`)}
         >
-          {copiado === 'sessao' ? <Check size={12} /> : <Terminal size={12} />} Abrir sessão do
-          Claude
+          {copiado === 'sessao' ? <Check size={12} /> : <Terminal size={12} />} Copiar comando
+          (terminal)
         </button>
         <button className={btnGhost} onClick={() => copia('pasta', pasta)}>
           {copiado === 'pasta' ? <Check size={12} /> : <FolderOpen size={12} />} Copiar pasta
