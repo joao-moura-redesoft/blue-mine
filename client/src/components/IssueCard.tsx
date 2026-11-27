@@ -32,6 +32,7 @@ import { useJitsi } from './jitsi/JitsiContext';
 import { makeTaskRoom } from '../utils/jitsiConfig';
 import { PersonAvatar } from './PersonAvatar';
 import { FrenteChip } from './frentes/FrenteChip';
+import { IntegracaoSelo } from './integracoes/IntegracaoSelo';
 
 const PRIORITY_COLORS: Record<string, string> = {
   Baixa: 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300',
@@ -713,6 +714,7 @@ function IssueCardImpl({
         <p className="text-xs text-slate-400 dark:text-slate-500 truncate min-w-0">
           {issue.project.name}
         </p>
+        <IntegracaoSelo issueId={issue.id} />
       </div>
 
       {/* Footer: prazo estilo Trello + progresso + atualizado */}

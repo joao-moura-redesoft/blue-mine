@@ -22,6 +22,7 @@ import { useTimer } from '../hooks/useTimer';
 import { useStopAndLog } from '../hooks/useStopAndLog';
 import { myDay, useMyDay } from '../utils/myDay';
 import type { Issue } from '../types/redmine';
+import { CobrancasMeuDia } from './integracoes/CobrancasMeuDia';
 
 // Tarefa concluída/cancelada: nunca deve aparecer como candidata do dia.
 function isClosedish(i: Issue): boolean {
@@ -393,6 +394,8 @@ export function MyDayView({ onIssueClick }: { onIssueClick: (id: number) => void
           )}
         </div>
       </div>
+
+      <CobrancasMeuDia />
 
       <Pomodoro />
 
