@@ -80,7 +80,16 @@ export function useIssueStream(enabled: boolean) {
     };
 
     sse.onopen = () => marcar(true);
-    sse.onmessage = () => {
+    sse.onmessage = (ev) => {
+      // Aviso do fs.watch das integrações: só a tela de integrações precisa rebuscar.
+      try {
+        if (JSON.parse(ev.data)?.reason === 'integracoes') {
+          qc.invalidateQueries({ queryKey: ['integracoes'] });
+          return;
+        }
+      } catch {
+        /* payload não-JSON: trata como aviso de tarefas */
+      }
       for (const queryKey of QUERIES_A_INVALIDAR) qc.invalidateQueries({ queryKey });
     };
     sse.onerror = () => {

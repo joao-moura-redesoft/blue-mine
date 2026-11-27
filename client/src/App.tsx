@@ -26,6 +26,8 @@ import { migrateLegacyADCreds } from './utils/adConfig';
 import { migrateLegacyTotp } from './api/totp';
 import { refreshSecretsStatus, resetSecretsStatus } from './utils/secretsStatus';
 import { useIssueStream } from './hooks/useIssueStream';
+import { useIntegracoes } from './api/integracoes';
+import { IntegracaoSeloProvider } from './components/integracoes/IntegracaoSelo';
 import { useActivityNotifications } from './hooks/useActivityNotifications';
 import { useMailNotifications } from './hooks/useMailNotifications';
 import { useWorkflowNotifications } from './hooks/useWorkflowNotifications';
@@ -91,6 +93,7 @@ import {
   Zap,
   FileText,
   Workflow as WorkflowIcon,
+  Plug,
 } from 'lucide-react';
 import { useJitsi } from './components/jitsi/JitsiContext';
 import { MeetingLiveToasts } from './components/jitsi/MeetingLiveToasts';
@@ -186,6 +189,9 @@ const MeetingsView = lazy(() =>
 const DriveView = lazy(() =>
   import('./components/drive/DriveView').then((m) => ({ default: m.DriveView })),
 );
+const IntegracoesView = lazy(() =>
+  import('./components/integracoes/IntegracoesView').then((m) => ({ default: m.IntegracoesView })),
+);
 const MyDayView = lazy(() =>
   import('./components/MyDayView').then((m) => ({ default: m.MyDayView })),
 );
@@ -218,6 +224,7 @@ type Tab =
   | 'project'
   | 'myday'
   | 'kanban'
+  | 'integracoes'
   | 'sprints'
   | 'roadmap'
   | 'calendar'
@@ -491,6 +498,11 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
     refetchIntervalInBackground: true,
   });
 
+  // Selo da aba Integrações: cobranças vencidas ou para hoje.
+  const { data: integracoesData } = useIntegracoes();
+  const integracoesDue = (integracoesData?.itens ?? []).filter(
+    (i) => i.calc.cobranca === 'vencida' || i.calc.cobranca === 'hoje',
+  ).length;
   const inboxCount =
     (toReview.data?.length ?? 0) +
     (allIssues ?? []).filter((i) => {
@@ -557,6 +569,16 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
     window.addEventListener('bluemine:manage-templates', h);
     return () => window.removeEventListener('bluemine:manage-templates', h);
   }, []);
+
+  // Navegação pedida por componentes sem acesso ao router (ex.: selo de integração no card).
+  useEffect(() => {
+    const h = (e: Event) => {
+      const to = (e as CustomEvent<string>).detail;
+      if (typeof to === 'string' && to.startsWith('/')) navigate(to);
+    };
+    window.addEventListener('bluemine:navigate', h);
+    return () => window.removeEventListener('bluemine:navigate', h);
+  }, [navigate]);
 
   // Deep-link do Web Push do digest (?digest=1) → abre o resumo da manhã.
   useEffect(() => {
@@ -704,6 +726,12 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
     { id: 'project', label: 'Projeto', icon: <FolderKanban size={15} /> },
     { id: 'myday', label: 'Meu Dia', icon: <Sun size={15} /> },
     { id: 'kanban', label: 'Minhas Tarefas', icon: <LayoutGrid size={15} /> },
+    {
+      id: 'integracoes',
+      label: 'Integrações',
+      icon: <Plug size={15} />,
+      count: integracoesDue,
+    },
     { id: 'sprints', label: 'Sprints', icon: <CalendarRange size={15} /> },
     { id: 'roadmap', label: 'Roadmap', icon: <Milestone size={15} /> },
     { id: 'calendar', label: 'Calendário', icon: <CalendarDays size={15} /> },
@@ -763,7 +791,7 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
   const tabGroups: { label: string | null; ids: Tab[]; submenu?: boolean }[] = [
     { label: null, ids: ['inbox'] },
     { label: 'Dashboards', ids: DASHBOARD_IDS, submenu: true },
-    { label: null, ids: ['myday', 'kanban', 'sprints', 'roadmap', 'calendar'] },
+    { label: null, ids: ['myday', 'kanban', 'integracoes', 'sprints', 'roadmap', 'calendar'] },
     {
       label: 'Fila',
       ids: [
@@ -1246,6 +1274,7 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
                 element={<ProjectView projectId={selectedProject} onIssueClick={openIssue} />}
               />
               <Route path="/myday" element={<MyDayView onIssueClick={openIssue} />} />
+              <Route path="/integracoes" element={<IntegracoesView onIssueClick={openIssue} />} />
               <Route
                 path="/people"
                 element={
@@ -1276,13 +1305,15 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
               <Route
                 path="/kanban"
                 element={
-                  <KanbanBoard
-                    projectId={selectedProject}
-                    userName={user ? `${user.firstname} ${user.lastname}` : undefined}
-                    onIssueClick={openIssue}
-                    focusedIssueId={focusedIssueId ?? undefined}
-                    onProjectChange={setSelectedProject}
-                  />
+                  <IntegracaoSeloProvider>
+                    <KanbanBoard
+                      projectId={selectedProject}
+                      userName={user ? `${user.firstname} ${user.lastname}` : undefined}
+                      onIssueClick={openIssue}
+                      focusedIssueId={focusedIssueId ?? undefined}
+                      onProjectChange={setSelectedProject}
+                    />
+                  </IntegracaoSeloProvider>
                 }
               />
 
