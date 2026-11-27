@@ -140,9 +140,9 @@ function Formulario({
     }
   };
   const comandoSessao = `cd "${pasta}"; claude`;
+  const promptInicial = `Retome a integração ${item.plataforma}: leia ESTADO.md, diga em que pé está (fase, bola, o que falta cobrar) e continue do próximo passo. Antes de terminar, atualize o ESTADO.md (fase, bola_com, cobrar_em, próximo passo e uma linha no Diário).`;
   // claude://code/new?folder=<pasta>&q=<prompt>, valores codificados (limite ~14 mil caracteres).
   const linkDesktop = `claude://code/new?folder=${encodeURIComponent(pasta)}&q=${encodeURIComponent(promptInicial)}`;
-  const promptInicial = `Retome a integração ${item.plataforma}: leia ESTADO.md, diga em que pé está (fase, bola, o que falta cobrar) e continue do próximo passo. Antes de terminar, atualize o ESTADO.md (fase, bola_com, cobrar_em, próximo passo e uma linha no Diário).`;
 
   return (
     <div className="p-4 space-y-4 overflow-y-auto">
