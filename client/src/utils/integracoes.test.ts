@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import type { Integracao } from '../api/integracoes';
-import { gerarResumo, inicioDaSemana, ordenarFila, planejarMovimento } from './integracoes';
+import {
+  calcularAtencao,
+  diasDeAtraso,
+  gerarResumo,
+  inicioDaSemana,
+  ordenarFila,
+  planejarMovimento,
+} from './integracoes';
 
 const mk = (over: Partial<Integracao>): Integracao =>
   ({
@@ -80,5 +87,81 @@ describe('resumo semanal', () => {
     expect(txt).toContain('24/11 · **Zé** v1 (nota na #1)');
     expect(txt).toContain('**Keeta** (Acesso, 9 dias): com parceiro — NDA');
     expect(txt).toContain('02/12 · **Keeta** — NDA');
+  });
+});
+
+describe('planejarMovimento com rascunho do painel', () => {
+  const todos = [
+    mk({ id: 'a', fase: 'analise', bola_com: 'eu' }),
+    mk({ id: 'p', fase: 'acesso', bola_com: 'parceiro', cobrar_em: '2026-12-01' }),
+  ];
+  it('passar a bola para mim numa fase ativa conta no limite', () => {
+    const p = todos[1];
+    expect(planejarMovimento(todos, p, 'acesso', 1, { bola_com: 'eu' }).estoura).toBe(true);
+    expect(planejarMovimento(todos, p, 'acesso', 2, { bola_com: 'eu' }).estoura).toBe(false);
+  });
+  it('limpar a data com a bola fora pede a data de novo', () => {
+    const p = todos[1];
+    expect(planejarMovimento(todos, p, 'sandbox', 4, { cobrar_em: null }).precisaData).toBe(true);
+    expect(planejarMovimento(todos, p, 'sandbox', 4, { cobrar_em: '2026-12-05' }).precisaData).toBe(
+      false,
+    );
+  });
+  it('estacionar pede o motivo, só na entrada', () => {
+    expect(planejarMovimento(todos, todos[0], 'estacionada', 4).pedeMotivo).toBe(true);
+    const parada = mk({ fase: 'estacionada' });
+    expect(planejarMovimento([parada], parada, 'estacionada', 4).pedeMotivo).toBe(false);
+  });
+});
+
+describe('calcularAtencao', () => {
+  const hoje = '2026-12-01';
+  const calc = (over: object) => ({ ...mk({}).calc, ...over });
+  it('ordena do crítico ao informativo e conta dias de atraso', () => {
+    const lista = calcularAtencao(
+      [
+        mk({ id: 'c', plataforma: 'Com você', bola_com: 'eu', calc: calc({ cobranca: null }) }),
+        mk({
+          id: 'v',
+          plataforma: 'Zé',
+          cobrar_em: '2026-11-28',
+          calc: calc({ cobranca: 'vencida' }),
+        }),
+        mk({ id: 'h', plataforma: '99', calc: calc({ cobranca: 'hoje' }) }),
+        mk({ id: 'e', plataforma: 'Quebrada', erro: 'YAML inválido' }),
+      ],
+      4,
+      hoje,
+    );
+    expect(lista.map((a) => a.nivel)).toEqual(['critico', 'critico', 'aviso', 'info']);
+    expect(lista.find((a) => a.id === 'v')?.texto).toBe('Zé: cobrança vencida há 3 dias');
+    expect(lista.at(-1)?.texto).toBe('Com você: bola com você');
+  });
+  it('avisa o estouro do limite sem apontar para uma integração', () => {
+    const duas = [
+      mk({ id: 'a', fase: 'analise', bola_com: 'eu', calc: calc({ cobranca: null }) }),
+      mk({ id: 'b', fase: 'sandbox', bola_com: 'eu', calc: calc({ cobranca: null }) }),
+    ];
+    const lista = calcularAtencao(duas, 1, hoje);
+    expect(lista[0]).toMatchObject({ id: '', nivel: 'critico' });
+    expect(lista[0].texto).toMatch(/2 de 1/);
+  });
+  it('tudo em dia não gera nada', () => {
+    expect(
+      calcularAtencao(
+        [mk({ fase: 'fila', bola_com: 'eu', calc: calc({ cobranca: null, ativa: false }) })],
+        4,
+        hoje,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('diasDeAtraso', () => {
+  it('positivo se vencida, 0 hoje, negativo se futura', () => {
+    expect(diasDeAtraso('2026-11-28', '2026-12-01')).toBe(3);
+    expect(diasDeAtraso('2026-12-01', '2026-12-01')).toBe(0);
+    expect(diasDeAtraso('2026-12-03', '2026-12-01')).toBe(-2);
+    expect(diasDeAtraso(null, '2026-12-01')).toBeNull();
   });
 });

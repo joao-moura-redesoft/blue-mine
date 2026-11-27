@@ -13,15 +13,13 @@ import {
 import { ChevronRight } from 'lucide-react';
 import {
   FASE_LABEL,
-  mensagemErro,
-  useUpdateIntegracao,
   type Fase,
   type Integracao,
   type IntegracoesConfig,
 } from '../../api/integracoes';
-import { ordenarFila, planejarMovimento, type PlanoMovimento } from '../../utils/integracoes';
+import { ordenarFila } from '../../utils/integracoes';
 import { IntegracaoCard } from './IntegracaoCard';
-import { btnGhost, btnPrimary, fmtDM, hojeISO, inputCls, Modal, somaDias } from './ui';
+import { useMovimento } from './MoveDialog';
 
 const COLUNAS: Fase[] = [
   'fila',
@@ -117,69 +115,6 @@ function Estacionadas({ itens, onOpen }: { itens: Integracao[]; onOpen: (i: Inte
   );
 }
 
-interface Pendente {
-  item: Integracao;
-  fase: Fase;
-  plano: PlanoMovimento;
-}
-
-/** Confirma estouro do limite e/ou pede a data de cobrança antes de gravar a mudança de fase. */
-function MoveDialog({
-  pendente,
-  limite,
-  onCancel,
-  onConfirm,
-  gravando,
-  erro,
-}: {
-  pendente: Pendente;
-  limite: number;
-  onCancel: () => void;
-  onConfirm: (cobrarEm?: string) => void;
-  gravando: boolean;
-  erro: string | null;
-}) {
-  const [data, setData] = useState(somaDias(hojeISO(), 7));
-  const { item, fase, plano } = pendente;
-  return (
-    <Modal title={`Mover ${item.plataforma} para ${FASE_LABEL[fase]}`} onClose={onCancel}>
-      <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
-        {plano.estoura && (
-          <p className="rounded-md bg-red-500/10 border border-red-500/40 px-3 py-2 text-red-600 dark:text-red-400">
-            Isso passa do limite de {limite} ativas com a bola comigo. Confirma mesmo assim?
-          </p>
-        )}
-        {plano.precisaData && (
-          <label className="block">
-            <span className="text-xs text-slate-500">
-              A bola está com {item.bola_com}: quando cobrar? ({fmtDM(data)})
-            </span>
-            <input
-              type="date"
-              value={data}
-              onChange={(e) => setData(e.target.value)}
-              className={`${inputCls} mt-1`}
-            />
-          </label>
-        )}
-        {erro && <p className="text-xs text-red-500">{erro}</p>}
-        <div className="flex justify-end gap-2">
-          <button className={btnGhost} onClick={onCancel}>
-            Cancelar
-          </button>
-          <button
-            className={btnPrimary}
-            disabled={gravando || (plano.precisaData && !data)}
-            onClick={() => onConfirm(plano.precisaData ? data : undefined)}
-          >
-            Mover
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 export function FunilBoard({
   itens,
   todos,
@@ -194,19 +129,12 @@ export function FunilBoard({
   onOpen: (i: Integracao) => void;
 }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
-  const upd = useUpdateIntegracao();
+  const mov = useMovimento(todos, config);
   const [ativo, setAtivo] = useState<Integracao | null>(null);
-  const [pendente, setPendente] = useState<Pendente | null>(null);
 
   const comFase = useMemo(() => itens.filter((i) => i.fase && !i.erro), [itens]);
   const comErro = useMemo(() => itens.filter((i) => i.erro), [itens]);
   const porFase = (f: Fase) => comFase.filter((i) => i.fase === f);
-
-  const gravar = (item: Integracao, fase: Fase, cobrarEm?: string) =>
-    upd.mutateAsync(
-      { item, fields: { fase, ...(cobrarEm ? { cobrar_em: cobrarEm } : {}) } },
-      { onSuccess: () => setPendente(null) },
-    );
 
   const onDragStart = (e: DragStartEvent) =>
     setAtivo(itens.find((i) => i.id === e.active.id) ?? null);
@@ -216,9 +144,7 @@ export function FunilBoard({
     const item = itens.find((i) => i.id === e.active.id);
     const fase = e.over?.id as Fase | undefined;
     if (!item || !fase || item.fase === fase) return;
-    const plano = planejarMovimento(todos, item, fase, config.limiteAtivas);
-    if (plano.estoura || plano.precisaData) setPendente({ item, fase, plano });
-    else gravar(item, fase).catch(() => undefined);
+    mov.pedir(item, { fase });
   };
 
   return (
@@ -249,22 +175,8 @@ export function FunilBoard({
         </div>
         <DragOverlay>{ativo ? <IntegracaoCard item={ativo} /> : null}</DragOverlay>
       </DndContext>
-      {upd.isError && !pendente && (
-        <p className="mt-2 text-xs text-red-500">{mensagemErro(upd.error)}</p>
-      )}
-      {pendente && (
-        <MoveDialog
-          pendente={pendente}
-          limite={config.limiteAtivas}
-          gravando={upd.isPending}
-          erro={upd.isError ? mensagemErro(upd.error) : null}
-          onCancel={() => {
-            upd.reset();
-            setPendente(null);
-          }}
-          onConfirm={(d) => gravar(pendente.item, pendente.fase, d).catch(() => undefined)}
-        />
-      )}
+      {mov.erro && <p className="mt-2 text-xs text-red-500">{mov.erro}</p>}
+      {mov.dialog}
     </>
   );
 }

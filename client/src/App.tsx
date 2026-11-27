@@ -498,10 +498,11 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
     refetchIntervalInBackground: true,
   });
 
-  // Selo da aba Integrações: cobranças vencidas ou para hoje.
+  // Selo da aba Integrações: cobranças vencidas, para hoje ou sem data.
   const { data: integracoesData } = useIntegracoes();
   const integracoesDue = (integracoesData?.itens ?? []).filter(
-    (i) => i.calc.cobranca === 'vencida' || i.calc.cobranca === 'hoje',
+    (i) =>
+      i.calc.cobranca === 'vencida' || i.calc.cobranca === 'hoje' || i.calc.cobranca === 'sem_data',
   ).length;
   const inboxCount =
     (toReview.data?.length ?? 0) +

@@ -318,7 +318,7 @@ export function useAddDiario() {
   });
 }
 
-/** "Cobrei hoje" / "Respondeu": muda os campos e registra no Diário na sequência. */
+/** "Cobrei hoje", "Respondeu", adiar, estacionar: muda os campos e registra no Diário na sequência. */
 export function useCobranca() {
   const after = useAposGravar();
   return useMutation({
@@ -326,10 +326,11 @@ export function useCobranca() {
     mutationFn: async (v: {
       item: Pick<Integracao, 'id' | 'mtime'>;
       fields: CamposIntegracao;
-      texto: string;
+      /** Sem texto, só grava os campos. */
+      texto?: string;
     }) => {
       const upd = await patchIntegracao(v.item.id, v.fields, v.item.mtime);
-      return postDiario(v.item.id, v.texto, upd.mtime);
+      return v.texto ? postDiario(v.item.id, v.texto, upd.mtime) : upd;
     },
     onSuccess: after.ok,
     onError: after.erro,

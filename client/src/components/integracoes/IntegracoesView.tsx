@@ -10,6 +10,7 @@ import {
   type Integracao,
   type Tipo,
 } from '../../api/integracoes';
+import { AtencaoStrip } from './AtencaoStrip';
 import { CobrancasList } from './CobrancasList';
 import { FilaPriorizada } from './FilaPriorizada';
 import { FunilBoard } from './FunilBoard';
@@ -129,9 +130,14 @@ export function IntegracoesView({ onIssueClick }: { onIssueClick: (id: number) =
   const fechar = () => setParams({}, { replace: true });
 
   const cobrancas = filtradas.filter((i) => i.calc.cobranca);
+  // Mesmo critério do selo da barra lateral: só vencidas e de hoje.
+  const urgentes = cobrancas.filter(
+    (i) =>
+      i.calc.cobranca === 'vencida' || i.calc.cobranca === 'hoje' || i.calc.cobranca === 'sem_data',
+  ).length;
   const semAba: { id: Aba; label: string; n?: number }[] = [
     { id: 'funil', label: 'Funil' },
-    { id: 'cobrancas', label: 'Cobranças', n: cobrancas.length },
+    { id: 'cobrancas', label: 'Cobranças', n: urgentes },
     { id: 'fila', label: 'Fila' },
     { id: 'matriz', label: 'Matriz' },
     { id: 'resumo', label: 'Resumo' },
@@ -241,6 +247,12 @@ export function IntegracoesView({ onIssueClick }: { onIssueClick: (id: number) =
         </div>
       )}
 
+      <AtencaoStrip
+        itens={todos}
+        limite={data.config.limiteAtivas}
+        onOpen={(id) => setParams({ abrir: id }, { replace: true })}
+      />
+
       {notice && (
         <div className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
           <AlertTriangle size={14} /> {notice}
@@ -279,6 +291,7 @@ export function IntegracoesView({ onIssueClick }: { onIssueClick: (id: number) =
       {aberto && (
         <IntegracaoDrawer
           item={aberto}
+          todos={todos}
           config={data.config}
           onClose={fechar}
           onIssueClick={onIssueClick}

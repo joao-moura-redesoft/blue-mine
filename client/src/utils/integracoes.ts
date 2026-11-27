@@ -2,6 +2,7 @@ import {
   FASES_ATIVAS,
   FASE_LABEL,
   type Fase,
+  type Bola,
   type Integracao,
   type IntegracoesConfig,
 } from '../api/integracoes';
@@ -24,6 +25,8 @@ export interface PlanoMovimento {
   estoura: boolean;
   /** Na nova situação a cobrança exige uma data e o arquivo não tem. */
   precisaData: boolean;
+  /** Está indo para "estacionada": vale registrar o motivo no Diário. */
+  pedeMotivo: boolean;
 }
 
 export function planejarMovimento(
@@ -31,14 +34,84 @@ export function planejarMovimento(
   item: Integracao,
   novaFase: Fase,
   limite: number,
+  // A situação depois da mudança, quando ela não é só de fase (painel do card).
+  depois: { bola_com?: Bola | null; cobrar_em?: string | null } = {},
 ): PlanoMovimento {
+  const bola = depois.bola_com ?? item.bola_com;
+  const data = depois.cobrar_em !== undefined ? depois.cobrar_em : item.cobrar_em;
   const comigoAntes = contaNoLimite(item);
-  const comigoDepois = isAtiva(novaFase) && item.bola_com === 'eu';
+  const comigoDepois = isAtiva(novaFase) && bola === 'eu';
   const outras = itens.filter((i) => i.id !== item.id && contaNoLimite(i)).length;
   return {
     estoura: comigoDepois && !comigoAntes && outras + 1 > limite,
-    precisaData: isAtiva(novaFase) && item.bola_com !== 'eu' && !ISO.test(item.cobrar_em ?? ''),
+    precisaData: isAtiva(novaFase) && bola !== 'eu' && !ISO.test(data ?? ''),
+    pedeMotivo: novaFase === 'estacionada' && item.fase !== 'estacionada',
   };
+}
+
+// ── Faixa "precisa de você" ─────────────────────────────────────────────────
+
+export type NivelAtencao = 'critico' | 'aviso' | 'info';
+export interface ItemAtencao {
+  id: string;
+  nivel: NivelAtencao;
+  texto: string;
+}
+
+const diasEntre = (a: string, b: string) => Math.round((toUTC(b) - toUTC(a)) / 86_400_000);
+
+/** Dias de atraso da cobrança (0 = hoje, negativo = ainda não venceu). */
+export function diasDeAtraso(cobrarEm: string | null | undefined, hoje: string): number | null {
+  return cobrarEm && ISO.test(cobrarEm) ? diasEntre(cobrarEm, hoje) : null;
+}
+
+const plural = (n: number, s: string, p: string) => `${n} ${n === 1 ? s : p}`;
+
+/** O que precisa de ação, do mais grave ao menos: é a "gestão por exceção" do plano. */
+export function calcularAtencao(itens: Integracao[], limite: number, hoje: string): ItemAtencao[] {
+  const out: ItemAtencao[] = [];
+  for (const i of itens) {
+    if (i.erro) {
+      out.push({ id: i.id, nivel: 'critico', texto: `${i.plataforma}: arquivo com erro` });
+      continue;
+    }
+    const faixa = i.calc.cobranca;
+    if (faixa === 'vencida') {
+      const d = diasDeAtraso(i.cobrar_em, hoje) ?? 0;
+      out.push({
+        id: i.id,
+        nivel: 'critico',
+        texto: `${i.plataforma}: cobrança vencida há ${plural(d, 'dia', 'dias')}`,
+      });
+    } else if (faixa === 'sem_data') {
+      out.push({ id: i.id, nivel: 'critico', texto: `${i.plataforma}: sem data de cobrança` });
+    } else if (faixa === 'hoje') {
+      out.push({ id: i.id, nivel: 'aviso', texto: `${i.plataforma}: cobrar hoje` });
+    }
+    if (i.calc.alertaDias > 0 && i.calc.ativa) {
+      out.push({
+        id: i.id,
+        nivel: i.calc.alertaDias === 2 ? 'critico' : 'aviso',
+        texto: `${i.plataforma}: ${i.calc.diasNaFase} dias na fase`,
+      });
+    }
+    if (i.divergencia) {
+      out.push({ id: i.id, nivel: 'aviso', texto: `${i.plataforma}: ${i.divergencia}` });
+    }
+    if (contaNoLimite(i)) {
+      out.push({ id: i.id, nivel: 'info', texto: `${i.plataforma}: bola com você` });
+    }
+  }
+  const comigo = itens.filter(contaNoLimite).length;
+  if (comigo > limite) {
+    out.unshift({
+      id: '',
+      nivel: 'critico',
+      texto: `Limite de ativas estourado: ${comigo} de ${limite}`,
+    });
+  }
+  const peso = { critico: 0, aviso: 1, info: 2 } as const;
+  return out.sort((a, b) => peso[a.nivel] - peso[b.nivel]);
 }
 
 /** Fila: maior score primeiro; sem score vai para o fim, por nome. */

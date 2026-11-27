@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, MessageSquareReply, Megaphone } from 'lucide-react';
 import { mensagemErro, useCobranca, type Faixa, type Integracao } from '../../api/integracoes';
+import { diasDeAtraso } from '../../utils/integracoes';
 import { BolaBadge, btnGhost, btnPrimary, fmtDM, hojeISO, inputCls, somaDias } from './ui';
 
 const GRUPOS: { faixa: Faixa; titulo: string; cor: string }[] = [
@@ -24,6 +25,18 @@ function Linha({ item, onOpen }: { item: Integracao; onOpen?: (i: Integracao) =>
     setTexto('');
     cob.reset();
   };
+
+  // Adiar sem conversa: nova data a partir de hoje e uma linha no Diário.
+  const adiar = (dias: number) => {
+    const nova = somaDias(hojeISO(), dias);
+    cob.mutate({
+      item,
+      fields: { cobrar_em: nova },
+      texto: `Cobrança adiada para ${fmtDM(nova)}.`,
+    });
+  };
+
+  const atraso = diasDeAtraso(item.cobrar_em, hojeISO());
 
   const confirmar = () => {
     if (!texto.trim() && modo === 'respondeu') return;
@@ -52,7 +65,28 @@ function Linha({ item, onOpen }: { item: Integracao; onOpen?: (i: Integracao) =>
           </p>
         </button>
         <BolaBadge bola={item.bola_com} />
-        <span className="text-xs text-slate-500 w-12 text-right">{fmtDM(item.cobrar_em)}</span>
+        <span className="text-xs text-slate-500 min-w-[4.5rem] text-right">
+          {fmtDM(item.cobrar_em)}
+          {atraso != null && atraso > 0 && (
+            <span className="block text-[10px] text-red-500">há {atraso} d</span>
+          )}
+        </span>
+        <span
+          className="flex rounded-md border border-slate-300 dark:border-slate-700 overflow-hidden"
+          title="Adiar a cobrança"
+        >
+          {[1, 3, 7].map((d) => (
+            <button
+              key={d}
+              disabled={cob.isPending}
+              onClick={() => adiar(d)}
+              className="px-1.5 py-1 text-[11px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+              aria-label={`Adiar ${d} dia${d > 1 ? 's' : ''}`}
+            >
+              +{d}d
+            </button>
+          ))}
+        </span>
         <button className={btnGhost} onClick={() => setModo('cobrei')}>
           <Megaphone size={12} /> Cobrei hoje
         </button>

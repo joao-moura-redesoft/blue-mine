@@ -8,7 +8,6 @@ import {
   fetchIntegracao,
   mensagemErro,
   useAddDiario,
-  useUpdateIntegracao,
   type Bola,
   type CamposIntegracao,
   type Fase,
@@ -16,6 +15,7 @@ import {
   type IntegracoesConfig,
 } from '../../api/integracoes';
 import { Markdown } from '../Markdown';
+import { useMovimento } from './MoveDialog';
 import {
   BolaBadge,
   btnGhost,
@@ -49,14 +49,24 @@ async function copiar(texto: string) {
 
 function Formulario({
   item,
+  todos,
   config,
   onIssueClick,
+  onReload,
 }: {
   item: Integracao;
+  todos: Integracao[];
   config: IntegracoesConfig;
   onIssueClick: (id: number) => void;
+  onReload: () => void;
 }) {
-  const upd = useUpdateIntegracao();
+  const mov = useMovimento(todos, config);
+  // Foto do arquivo quando o formulário abriu (ou foi gravado por aqui). O rascunho é
+  // comparado com ela, e não com o `item` vivo: se outra sessão mudar o arquivo, só
+  // o que VOCÊ editou é enviado, e nada digitado é jogado fora.
+  const [base, setBase] = useState(item);
+  const [salvo, setSalvo] = useState(false);
+  const arquivoMudou = item.mtime !== base.mtime;
   const dia = useAddDiario();
   const [fase, setFase] = useState<Fase | ''>(item.fase ?? '');
   const [bola, setBola] = useState<Bola | ''>(item.bola_com ?? '');
@@ -93,19 +103,25 @@ function Formulario({
   const salvar = () => {
     const fields: CamposIntegracao = {};
     const txt = (v: string | null | undefined) => v ?? '';
-    if (fase && fase !== item.fase) fields.fase = fase;
-    if (bola && bola !== item.bola_com) fields.bola_com = bola;
-    if (aguardando !== txt(item.aguardando)) fields.aguardando = aguardando;
-    if (cobrarEm !== txt(item.cobrar_em)) fields.cobrar_em = cobrarEm;
-    if (proximo !== txt(item.proximo_passo)) fields.proximo_passo = proximo;
-    if (sessao !== txt(item.sessao_claude)) fields.sessao_claude = sessao;
+    if (fase && fase !== base.fase) fields.fase = fase;
+    if (bola && bola !== base.bola_com) fields.bola_com = bola;
+    if (aguardando !== txt(base.aguardando)) fields.aguardando = aguardando;
+    if (cobrarEm !== txt(base.cobrar_em)) fields.cobrar_em = cobrarEm;
+    if (proximo !== txt(base.proximo_passo)) fields.proximo_passo = proximo;
+    if (sessao !== txt(base.sessao_claude)) fields.sessao_claude = sessao;
     const prioridade: Record<string, number | null> = {};
     for (const k of ['demanda', 'abertura_api', 'esforco'] as const) {
-      if (prio[k] !== String(item.prioridade?.[k] ?? '')) prioridade[k] = num(prio[k]);
+      if (prio[k] !== String(base.prioridade?.[k] ?? '')) prioridade[k] = num(prio[k]);
     }
     if (Object.keys(prioridade).length) fields.prioridade = prioridade;
     if (!Object.keys(fields).length) return;
-    upd.mutate({ item, fields });
+    setSalvo(false);
+    mov.pedir(item, fields, {
+      onSuccess: (atualizada) => {
+        setBase(atualizada);
+        setSalvo(true);
+      },
+    });
   };
 
   const pasta = pastaDe(config, item.id);
@@ -126,6 +142,15 @@ function Formulario({
         <DiasNaFase item={item} />
         {item.erro && <ErroBadge msg={item.erro} />}
       </div>
+      {arquivoMudou && (
+        <div className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          O arquivo mudou em outra sessão. O que você digitou foi mantido; só o que você alterou
+          será gravado.
+          <button className="ml-auto underline whitespace-nowrap" onClick={onReload}>
+            Descartar e recarregar
+          </button>
+        </div>
+      )}
       {item.erro && <p className="text-xs text-red-500">{item.erro}</p>}
       {item.avisos.map((a) => (
         <p key={a} className="text-xs text-amber-600 dark:text-amber-400">
@@ -246,11 +271,11 @@ function Formulario({
             ))}
           </div>
           <div className="flex items-center gap-3">
-            <button className={btnPrimary} onClick={salvar} disabled={upd.isPending}>
+            <button className={btnPrimary} onClick={salvar} disabled={mov.gravando}>
               Salvar no ESTADO.md
             </button>
-            {upd.isSuccess && <span className="text-xs text-green-600">Gravado.</span>}
-            {upd.isError && <span className="text-xs text-red-500">{mensagemErro(upd.error)}</span>}
+            {salvo && <span className="text-xs text-green-600">Gravado.</span>}
+            {mov.erro && <span className="text-xs text-red-500">{mov.erro}</span>}
           </div>
         </section>
       )}
@@ -298,7 +323,15 @@ function Formulario({
             onSubmit={(e) => {
               e.preventDefault();
               if (!novaLinha.trim()) return;
-              dia.mutate({ item, texto: novaLinha }, { onSuccess: () => setNovaLinha('') });
+              dia.mutate(
+                { item, texto: novaLinha },
+                {
+                  onSuccess: (atualizada) => {
+                    setNovaLinha('');
+                    setBase((b) => ({ ...b, mtime: atualizada.mtime }));
+                  },
+                },
+              );
             }}
           >
             <input
@@ -337,6 +370,7 @@ function Formulario({
           Somente leitura aqui; edite o arquivo para alterar.
         </p>
       </section>
+      {mov.dialog}
     </div>
   );
 }
@@ -344,15 +378,18 @@ function Formulario({
 /** Painel lateral do card (como o IssueModal): campos do front-matter, Diário e Notas. */
 export function IntegracaoDrawer({
   item,
+  todos,
   config,
   onClose,
   onIssueClick,
 }: {
   item: Integracao;
+  todos: Integracao[];
   config: IntegracoesConfig;
   onClose: () => void;
   onIssueClick: (id: number) => void;
 }) {
+  const [recarga, setRecarga] = useState(0);
   return (
     <div
       className="fixed inset-0 z-[60] flex justify-end modal-backdrop"
@@ -382,10 +419,12 @@ export function IntegracaoDrawer({
             <X size={18} />
           </button>
         </header>
-        {/* key: ao mudar o arquivo (mtime) o formulário recomeça do estado novo. */}
+        {/* key só muda ao trocar de integração ou ao descartar o rascunho de propósito. */}
         <Formulario
-          key={`${item.id}:${item.mtime}`}
+          key={`${item.id}:${recarga}`}
           item={item}
+          todos={todos}
+          onReload={() => setRecarga((n) => n + 1)}
           config={config}
           onIssueClick={onIssueClick}
         />
