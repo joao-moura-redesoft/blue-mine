@@ -167,6 +167,17 @@ router.patch(
   }),
 );
 
+// Gera o BRIEFING-INICIO.md de uma integração criada antes do briefing existir (409 se já há).
+router.post(
+  '/integracoes/:id/briefing',
+  handle(async (req, res) => {
+    const uid = await uidOf(req);
+    const config = configStore.getConfig(uid);
+    const item = store.gerarBriefing(config.raiz, req.params.id);
+    res.status(201).json(enriquecer(item, config, {}));
+  }),
+);
+
 router.post(
   '/integracoes/:id/diario',
   handle(async (req, res) => {

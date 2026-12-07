@@ -8,6 +8,8 @@ import {
   FolderOpen,
   Check,
   AlertTriangle,
+  Rocket,
+  FileText,
 } from 'lucide-react';
 import {
   BOLA_LABEL,
@@ -16,6 +18,7 @@ import {
   fetchIntegracao,
   mensagemErro,
   useAddDiario,
+  useGerarBriefing,
   type Bola,
   type CamposIntegracao,
   type Fase,
@@ -142,7 +145,16 @@ function Formulario({
   const comandoSessao = `cd "${pasta}"; claude`;
   const promptInicial = `Retome a integração ${item.plataforma}: leia ESTADO.md, diga em que pé está (fase, bola, o que falta cobrar) e continue do próximo passo. Antes de terminar, atualize o ESTADO.md (fase, bola_com, cobrar_em, próximo passo e uma linha no Diário).`;
   // claude://code/new?folder=<pasta>&q=<prompt>, valores codificados (limite ~14 mil caracteres).
-  const linkDesktop = `claude://code/new?folder=${encodeURIComponent(pasta)}&q=${encodeURIComponent(promptInicial)}`;
+  const linkClaude = (prompt: string) =>
+    `claude://code/new?folder=${encodeURIComponent(pasta)}&q=${encodeURIComponent(prompt)}`;
+  const linkDesktop = linkClaude(promptInicial);
+  // Chat novo de uma integração que ainda não começou: segue o BRIEFING-INICIO.md (método iFood).
+  const tarefa = item.redmine != null ? ` (Redmine #${item.redmine})` : '';
+  const promptInicio = `Inicie a integração b2click x ${item.plataforma}${tarefa}, seguindo o método das integrações iFood (collection gerada por script com respostas reais, environment sem credenciais, README guia único, guia visual em HTML, matriz de testes e evidências limpas). Leia, nesta ordem: ../CLAUDE.md, ESTADO.md, BRIEFING-INICIO.md e a tarefa${tarefa} completa (descrição, notas e anexos) pela API direta do Redmine com o ../.env. Depois siga os "Primeiros passos sugeridos" do briefing. Primeira resposta: resumo do que a tarefa pede, quais endpoints importam para conveniência, o bloqueio de acesso e o plano. Ações externas (cadastro, NDA, chamado, e-mail) só com o meu sim. Nunca repita credenciais. Antes de terminar, atualize o ESTADO.md (fase, bola_com, cobrar_em, próximo passo e uma linha no Diário).`;
+  const [briefingGerado, setBriefingGerado] = useState(false);
+  const temBriefing = !!item.temBriefing || briefingGerado;
+  const naoIniciada = !item.sessao_claude;
+  const gerar = useGerarBriefing();
 
   return (
     <div className="p-4 space-y-4 overflow-y-auto">
@@ -182,12 +194,30 @@ function Formulario({
         )}
         {/* Deep link do Claude Desktop: abre a aba Code na pasta, com o prompt preenchido.
             Não executa nada; o Desktop pede para confirmar a pasta. */}
+        {temBriefing ? (
+          <a
+            className={naoIniciada ? btnPrimary : btnGhost}
+            href={linkClaude(promptInicio)}
+            title="Chat novo no Claude Desktop, nesta pasta, que lê o BRIEFING-INICIO.md e começa a integração pelo método iFood"
+          >
+            <Rocket size={12} /> Iniciar no Claude (chat novo)
+          </a>
+        ) : (
+          <button
+            className={btnGhost}
+            disabled={gerar.isPending}
+            onClick={() => gerar.mutate(item.id, { onSuccess: () => setBriefingGerado(true) })}
+            title="Cria o BRIEFING-INICIO.md nesta pasta, a partir do modelo das integrações iFood"
+          >
+            <FileText size={12} /> Gerar briefing
+          </button>
+        )}
         <a
-          className={btnPrimary}
+          className={temBriefing && naoIniciada ? btnGhost : btnPrimary}
           href={linkDesktop}
-          title="Abre uma nova sessão no Claude Desktop, nesta pasta"
+          title="Abre uma nova sessão no Claude Desktop, nesta pasta, retomando pelo ESTADO.md"
         >
-          <MonitorPlay size={12} /> Abrir no Claude Desktop
+          <MonitorPlay size={12} /> Retomar no Claude Desktop
         </a>
         <button
           className={btnGhost}
@@ -200,6 +230,7 @@ function Formulario({
           {copiado === 'pasta' ? <Check size={12} /> : <FolderOpen size={12} />} Copiar pasta
         </button>
       </div>
+      {gerar.isError && <p className="text-xs text-red-500">{mensagemErro(gerar.error)}</p>}
       {copiado === 'sessao' && (
         <p className="text-[11px] text-slate-500">
           Copiado: comando <code>{comandoSessao}</code> + prompt inicial. Cole no terminal.

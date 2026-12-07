@@ -211,6 +211,52 @@ describe('criação', () => {
       store.criarIntegracao(raiz, { id: 'nova-1', plataforma: 'Nova', tipo: 'food' }),
     ).toThrow(/Já existe/);
   });
+
+  it('gera o BRIEFING-INICIO.md com os marcadores trocados e a pasta .local', () => {
+    const i = store.criarIntegracao(
+      raiz,
+      { id: 'nova-2', redmine: '456', plataforma: 'Nova Food', tipo: 'food' },
+      { hoje: HOJE },
+    );
+    expect(i.temBriefing).toBe(true);
+    const txt = fs.readFileSync(path.join(raiz, 'nova-2', store.BRIEFING), 'utf8');
+    expect(txt).toContain('b2click x Nova Food (#456)');
+    expect(txt).toContain(`Gerado pelo Bluemine em ${HOJE}`);
+    expect(txt).toContain('`nova-2/`');
+    expect(txt).not.toMatch(/\{\{\w+\}\}/);
+    expect(fs.existsSync(path.join(raiz, 'nova-2', '.local'))).toBe(true);
+  });
+
+  it('usa o modelo de <raiz>/_modelo-integracao quando existe', () => {
+    fs.mkdirSync(path.join(raiz, '_modelo-integracao'));
+    fs.writeFileSync(
+      path.join(raiz, '_modelo-integracao', 'BRIEFING-MODELO.md'),
+      'Modelo {{plataforma}} #{{redmine}} em {{pasta}} ({{tipo}}) {{x}}',
+    );
+    store.criarIntegracao(
+      raiz,
+      { id: 'nova-3', redmine: '7', plataforma: 'P', tipo: 'marketplace' },
+      { hoje: HOJE },
+    );
+    expect(fs.readFileSync(path.join(raiz, 'nova-3', store.BRIEFING), 'utf8')).toBe(
+      'Modelo P #7 em nova-3 (marketplace) {{x}}',
+    );
+    // A pasta do modelo não vira integração (o id não aceita "_").
+    expect(store.listarIds(raiz)).not.toContain('_modelo-integracao');
+  });
+
+  it('gera o briefing de uma integração antiga e não sobrescreve', () => {
+    escreve(ID, ESTADO);
+    expect(store.lerIntegracao(raiz, ID).temBriefing).toBe(false);
+    const i = store.gerarBriefing(raiz, ID, { hoje: HOJE });
+    expect(i.temBriefing).toBe(true);
+    expect(fs.readFileSync(path.join(raiz, ID, store.BRIEFING), 'utf8')).toContain(
+      'b2click x Zé Delivery (#97477)',
+    );
+    expect(() => store.gerarBriefing(raiz, ID, { hoje: HOJE })).toThrow(/Já existe/);
+    // O ESTADO.md não é tocado.
+    expect(le()).toBe(ESTADO);
+  });
 });
 
 describe('confinamento de caminho', () => {

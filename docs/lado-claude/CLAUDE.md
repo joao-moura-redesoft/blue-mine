@@ -8,6 +8,17 @@ Cada pasta `<integracao>-<redmine>/` desta raiz (ex.: `zedelivery-97477/`) tem u
 2. Diga em uma frase em que pé está: fase, com quem está a bola (`bola_com`), o que se espera (`aguardando`), quando cobrar (`cobrar_em`) e o `proximo_passo`. Se a cobrança estiver vencida, avise.
 3. Continue do `proximo_passo`. Não refaça o que o Diário já registra como feito.
 
+## Integração nova (chat aberto pelo botão "Iniciar no Claude" do Bluemine)
+
+O Bluemine cria a pasta com `ESTADO.md` e `BRIEFING-INICIO.md`. Este último é gerado a partir de `_modelo-integracao/BRIEFING-MODELO.md`; edite o modelo para mudar todas as próximas integrações. Ele traz o método das integrações iFood:
+- collection gerada por script com respostas reais;
+- environment sem credenciais;
+- README guia único;
+- guia visual em HTML;
+- matriz de testes e evidências limpas.
+
+Depois do `ESTADO.md`, leia o briefing e a tarefa do Redmine inteira e siga os "Primeiros passos sugeridos". Uma integração sem briefing ganha um pelo botão "Gerar briefing" do painel.
+
 ## Antes de terminar (ou ao mudar a situação)
 
 Atualize o `ESTADO.md`. É obrigatório sempre que a sessão mudar qualquer um destes pontos, e sempre ao encerrar:

@@ -13,6 +13,7 @@ const path = require('path');
 const yaml = require('js-yaml');
 const AppError = require('../lib/AppError');
 const calc = require('../lib/integracoesCalc');
+const BRIEFING_PADRAO = require('./briefingPadrao');
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const ARQUIVO = 'ESTADO.md';
@@ -223,6 +224,7 @@ function lerIntegracao(raiz, id, { corpo = false } = {}) {
   if (!fs.existsSync(file)) throw new AppError(404, 'Integração não encontrada');
   const { text, mtime } = lerBruto(file);
   const item = parseItem(id, text, mtime);
+  item.temBriefing = fs.existsSync(path.join(path.dirname(file), BRIEFING));
   if (corpo) {
     try {
       item.corpo = splitFile(text).body;
@@ -467,9 +469,62 @@ function criarIntegracao(
     entrou_na_fase_em: hoje,
     bola_com: 'eu',
   };
-  const body = `\n## Diário\n${entradaDiario(hoje, 'Criada no Bluemine (fila).')}\n\n## Notas\nNada de credenciais aqui (ficam em .local/). CPF sempre mascarado.\n`;
+  const body = `\n## Diário\n${entradaDiario(hoje, 'Criada no Bluemine (fila), com BRIEFING-INICIO.md.')}\n\n## Notas\nNada de credenciais aqui (ficam em .local/). CPF sempre mascarado.\n`;
   fs.mkdirSync(dir, { recursive: true });
   gravarAtomico(file, montarArquivo({}, data, body, '\n'));
+  escreverBriefing(raiz, id, { plataforma: nome, redmine: rm, tipo }, { hoje });
+  return lerIntegracao(raiz, id);
+}
+
+// ── Briefing da sessão do Claude ────────────────────────────────────────────
+// BRIEFING-INICIO.md: o que a sessão nova lê para seguir o método das integrações iFood.
+
+const BRIEFING = 'BRIEFING-INICIO.md';
+const MODELO_DIR = '_modelo-integracao';
+const MODELO_ARQ = 'BRIEFING-MODELO.md';
+
+function modeloBriefing(base) {
+  const arq = path.join(base, MODELO_DIR, MODELO_ARQ);
+  if (fs.existsSync(arq) && !isLink(arq) && !isLink(path.dirname(arq))) {
+    return fs.readFileSync(arq, 'utf8');
+  }
+  return BRIEFING_PADRAO;
+}
+
+function montarBriefing(modelo, { id, plataforma, redmine, tipo, hoje }) {
+  const vals = {
+    plataforma: plataforma || id,
+    redmine: redmine != null ? String(redmine) : '?',
+    pasta: id,
+    tipo: tipo || '',
+    hoje,
+  };
+  return modelo.replace(/\{\{(plataforma|redmine|pasta|tipo|hoje)\}\}/g, (_, k) => vals[k]);
+}
+
+function escreverBriefing(raiz, id, dados, { hoje = calc.todayISO() } = {}) {
+  const { base, dir } = resolvePaths(raiz, id);
+  const arq = path.join(dir, BRIEFING);
+  if (isLink(arq)) throw badRequest('Links simbólicos não são permitidos');
+  if (fs.existsSync(arq)) throw new AppError(409, 'Já existe um BRIEFING-INICIO.md nesta pasta');
+  const texto = montarBriefing(modeloBriefing(base), { id, ...dados, hoje });
+  fs.writeFileSync(arq, texto, { encoding: 'utf8', flag: 'wx' });
+  fs.mkdirSync(path.join(dir, '.local'), { recursive: true });
+  return arq;
+}
+
+function temBriefing(raiz, id) {
+  const { dir } = resolvePaths(raiz, id);
+  return fs.existsSync(path.join(dir, BRIEFING));
+}
+
+// Gera o briefing de uma integração que já existe (criada antes desta função).
+function gerarBriefing(raiz, id, { hoje = calc.todayISO() } = {}) {
+  const item = lerIntegracao(raiz, id);
+  if (item.erro && !item.fase) {
+    throw new AppError(422, `Arquivo com erro, corrija antes: ${item.erro}`);
+  }
+  escreverBriefing(raiz, id, item, { hoje });
   return lerIntegracao(raiz, id);
 }
 
@@ -491,5 +546,9 @@ module.exports = {
   atualizarCampos,
   adicionarDiario,
   criarIntegracao,
+  gerarBriefing,
+  temBriefing,
+  montarBriefing,
+  BRIEFING,
   gravarAtomico,
 };

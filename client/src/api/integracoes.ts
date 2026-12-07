@@ -107,6 +107,8 @@ export interface Integracao {
   proximo_passo?: string | null;
   prioridade?: Prioridade;
   sessao_claude?: string | null;
+  /** Há BRIEFING-INICIO.md na pasta (método das integrações iFood para a sessão nova). */
+  temBriefing?: boolean;
   contatos?: Contato[];
   matriz?: Record<string, string>;
   entregas?: Entrega[];
@@ -230,6 +232,11 @@ export async function criarIntegracao(body: {
   return data;
 }
 
+export async function gerarBriefing(id: string): Promise<Integracao> {
+  const { data } = await api.post<Integracao>(`/integracoes/${id}/briefing`);
+  return data;
+}
+
 export async function fetchConfig(): Promise<IntegracoesConfig> {
   const { data } = await api.get<IntegracoesConfig>('/integracoes/config');
   return data;
@@ -340,6 +347,16 @@ export function useCobranca() {
 export function useCriarIntegracao() {
   const after = useAposGravar();
   return useMutation({ mutationFn: criarIntegracao, onSuccess: after.ok, onError: after.erro });
+}
+
+export function useGerarBriefing() {
+  const after = useAposGravar();
+  return useMutation({
+    mutationKey: WRITE_KEY,
+    mutationFn: gerarBriefing,
+    onSuccess: after.ok,
+    onError: after.erro,
+  });
 }
 
 export function useIntegracoesConfig() {

@@ -164,6 +164,16 @@ describe('integracoes ponta a ponta', () => {
       tipo: 'food',
     });
     expect(dup.status).toBe(409);
+    expect(c.body.temBriefing).toBe(true);
+    expect(fs.existsSync(path.join(raiz, 'shopee-97487', 'BRIEFING-INICIO.md'))).toBe(true);
+  });
+
+  it('briefing de integração antiga: 201 na primeira vez, 409 depois', async () => {
+    const g = await send('POST', '/integracoes/zedelivery-97477/briefing');
+    expect(g.status).toBe(201);
+    expect(g.body.temBriefing).toBe(true);
+    const de_novo = await send('POST', '/integracoes/zedelivery-97477/briefing');
+    expect(de_novo.status).toBe(409);
   });
 
   it('id fora do padrão → 400', async () => {
